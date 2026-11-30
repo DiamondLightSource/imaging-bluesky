@@ -111,6 +111,21 @@ def panda_scan(
     @bpp.baseline_decorator([scanning_combined, pgm, synchrotron])
     @bpp.run_decorator(md=_md)
     def inner_plan():
+        LOGGER.info("Collecting metadata")
+        yield from bps.create(name="detector")
+        # add in pixedl size, detector distance
+        yield from bps.read(scanning_combined)
+        yield from bps.save()
+
+        yield from bps.create(name="other")
+        yield from bps.read(synchrotron)
+        yield from bps.save()
+
+        yield from bps.create(name="source")
+        # sample angle
+        yield from bps.read(pgm)
+        yield from bps.save()
+        
         LOGGER.info("Move coarse motors into position")
         scanning_coarse.x.set(fast_centre)
         scanning_coarse.y.set(slow_centre)

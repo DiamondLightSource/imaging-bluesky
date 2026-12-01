@@ -91,6 +91,16 @@ def panda_scan(
         "shape": spec.shape(),
     }
 
+    def collect_metadata():
+        yield from bps.create(name="detector")
+        yield from bps.read(scanning_combined)
+        yield from bps.save()
+
+        yield from bps.create(name="source")
+        yield from bps.read(pgm)
+        yield from bps.read(synchrotron)
+        yield from bps.save()
+
     # Prepare Panda file writer trigger info
     panda_hdf_info = TriggerInfo(
         number_of_events=0,
@@ -112,20 +122,8 @@ def panda_scan(
     @bpp.run_decorator(md=_md)
     def inner_plan():
         LOGGER.info("Collecting metadata")
-        yield from bps.create(name="detector")
-        # add in pixedl size, detector distance
-        yield from bps.read(scanning_combined)
-        yield from bps.save()
+        yield from collect_metadata()
 
-        yield from bps.create(name="other")
-        yield from bps.read(synchrotron)
-        yield from bps.save()
-
-        yield from bps.create(name="source")
-        # sample angle
-        yield from bps.read(pgm)
-        yield from bps.save()
-        
         LOGGER.info("Move coarse motors into position")
         scanning_coarse.x.set(fast_centre)
         scanning_coarse.y.set(slow_centre)
@@ -146,9 +144,7 @@ def panda_scan(
         yield from bps.declare_stream(detector, panda, name="primary", collect=True)
 
         LOGGER.info("kickoff devices waiting for all of them")
-        yield from bps.kickoff(detector, wait=True)
-        yield from bps.kickoff(panda, wait=True)
-        yield from bps.kickoff(panda_seq, wait=True)
+        yield from bps.kickoff_all(detector, panda, panda_seq, wait=True)
 
         LOGGER.info("Start the Trajectory")
         yield from bps.kickoff(pmac_trajectory_flyer, wait=True)

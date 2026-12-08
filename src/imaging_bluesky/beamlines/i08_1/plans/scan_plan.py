@@ -41,16 +41,11 @@ def dark_field(
     num_images: int = 1,
     exposure_time: float = 1,
     metadata: dict[str, Any] | None = None,
-) -> MsgGenerator[None]:
+) -> MsgGenerator[str]:
     """Collect dark field image for the reconstruction to normalise with.
 
-    Recorded in the run's metadata under "light_source" so the workflow can find
-    the right images for a given scan. LightSource.NONE means the beam is off,
-    i.e. dark fields, and one such set serves every illumination.
-
-    :param light_source: illumination the images are taken under, or
-        LightSource.NONE for dark fields.
-    """
+    Recorded in the run's metadata under so the workflow can find
+    the right images for a given scan."""
 
     LOGGER.info("Collecting %d dark images.", num_images)
 
@@ -62,7 +57,7 @@ def dark_field(
         ),
         group="dark_field",
     )
-    yield from count([detector], num=num_images, md=metadata)
+    return (yield from count([detector], num=num_images, md=metadata))
 
 
 def panda_scan(

@@ -1,5 +1,8 @@
+from typing import Any
+
 import bluesky.plan_stubs as bps
 import bluesky.preprocessors as bpp
+from bluesky.plans import count
 from bluesky.utils import MsgGenerator
 from dodal.common import inject
 from dodal.devices.motors import XYStage
@@ -31,6 +34,35 @@ detector = inject("andor_detector")
 panda = inject("panda1")
 synchrotron = inject("synchrotron")
 pgm = inject("pgm")
+
+
+def dark_field(
+    detector: Andor3Detector = detector,
+    num_images: int = 1,
+    exposure_time: float = 1,
+    metadata: dict[str, Any] | None = None,
+) -> MsgGenerator[None]:
+    """Collect dark field image for the reconstruction to normalise with.
+
+    Recorded in the run's metadata under "light_source" so the workflow can find
+    the right images for a given scan. LightSource.NONE means the beam is off,
+    i.e. dark fields, and one such set serves every illumination.
+
+    :param light_source: illumination the images are taken under, or
+        LightSource.NONE for dark fields.
+    """
+
+    LOGGER.info("Collecting %d dark images.", num_images)
+
+    yield from bps.mv(
+        *(detector.driver.acquire_time, exposure_time),
+        *(
+            detector.driver.acquire_period,
+            exposure_time + 0.04202,
+        ),
+        group="dark_field",
+    )
+    yield from count([detector], num=num_images, md=metadata)
 
 
 def panda_scan(
@@ -164,4 +196,5 @@ def panda_scan(
             stream_name="primary",
         )
 
+    yield from dark_field(detector=detector, exposure_time=exposure)
     yield from inner_plan()

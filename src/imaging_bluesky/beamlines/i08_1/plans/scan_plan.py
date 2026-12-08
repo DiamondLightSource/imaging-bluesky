@@ -114,6 +114,9 @@ def panda_scan(
     pmac_trajectory_flyer = pmac_trajectory.with_device()
 
     ss_info = ScanSpecInfo(spec=spec, deadtime=0.1)
+
+    darks_uid = yield from dark_field(detector=detector, exposure_time=exposure)
+
     _md = {
         "plan_args": {
             "detectors": {det.name for det in [panda, detector]},
@@ -121,6 +124,7 @@ def panda_scan(
         },
         "plan_name": "mapping_scan",
         "shape": spec.shape(),
+        "darks_uid": darks_uid,
     }
 
     def collect_metadata():
@@ -157,10 +161,8 @@ def panda_scan(
         yield from collect_metadata()
 
         LOGGER.info("Move coarse motors into position")
-        scanning_coarse.x.set(fast_centre)
-        scanning_coarse.y.set(slow_centre)
-
-        yield from dark_field(detector=detector, exposure_time=exposure)
+        yield from bps.mv(scanning_coarse.x, fast_centre, group="initial_move")
+        yield from bps.mv(scanning_coarse.y, slow_centre, group="initial_move")
 
         LOGGER.info("Prepare detector and hdf writer")
         yield from bps.prepare(detector, detector_info, wait=True)

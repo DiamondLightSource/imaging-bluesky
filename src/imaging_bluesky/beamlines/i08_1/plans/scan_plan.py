@@ -160,6 +160,8 @@ def panda_scan(
         scanning_coarse.x.set(fast_centre)
         scanning_coarse.y.set(slow_centre)
 
+        yield from dark_field(detector=detector, exposure_time=exposure)
+
         LOGGER.info("Prepare detector and hdf writer")
         yield from bps.prepare(detector, detector_info, wait=True)
 
@@ -196,5 +198,4 @@ def panda_scan(
             stream_name="primary",
         )
 
-    yield from dark_field(detector=detector, exposure_time=exposure)
     yield from inner_plan()

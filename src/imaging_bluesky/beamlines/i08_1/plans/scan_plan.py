@@ -1,8 +1,5 @@
-from typing import Any
-
 import bluesky.plan_stubs as bps
 import bluesky.preprocessors as bpp
-from bluesky.plans import count
 from bluesky.utils import MsgGenerator
 from dodal.common import inject
 from dodal.devices.motors import XYStage
@@ -36,28 +33,36 @@ synchrotron = inject("synchrotron")
 pgm = inject("pgm")
 
 
+DARK_STREAM = "dark"
+
+
 def dark_field(
     detector: Andor3Detector = detector,
     num_images: int = 1,
     exposure_time: float = 1,
-    metadata: dict[str, Any] | None = None,
-) -> MsgGenerator[str]:
-    """Collect dark field image for the reconstruction to normalise with.
+    deadtime: float = 0.04202,
+    stream_name: str = DARK_STREAM,
+) -> MsgGenerator[None]:
+    """Collect dark field images for the reconstruction to normalise with.
 
-    Recorded in the run's metadata under so the workflow can find
-    the right images for a given scan."""
-
+    Must be called inside an open run with the detector already staged. The
+    images go into the same HDF file as the rest of the run, and are recorded
+    in a separate stream so the workflow can tell them apart from the scan.
+    """
     LOGGER.info("Collecting %d dark images.", num_images)
 
-    yield from bps.mv(
-        *(detector.driver.acquire_time, exposure_time),
-        *(
-            detector.driver.acquire_period,
-            exposure_time + 0.04202,
+    yield from bps.prepare(
+        detector,
+        TriggerInfo(
+            number_of_events=1,
+            trigger=DetectorTrigger.INTERNAL,
+            livetime=exposure_time,
+            deadtime=deadtime,
         ),
-        group="dark_field",
+        wait=True,
     )
-    return (yield from count([detector], num=num_images, md=metadata))
+    for _ in range(num_images):
+        yield from bps.trigger_and_read([detector], name=stream_name)
 
 
 def panda_scan(
@@ -69,6 +74,7 @@ def panda_scan(
     num_slow: int,
     exposure: float,
     repetitions: int = 1,
+    num_darks: int = 1,
     ramp_time: float | None = None,
     turnaround_time: float | None = None,
     scanning_combined: XYStage = scanning_combined,
@@ -110,8 +116,6 @@ def panda_scan(
 
     ss_info = ScanSpecInfo(spec=spec, deadtime=0.1)
 
-    darks_uid = yield from dark_field(detector=detector, exposure_time=exposure)
-
     _md = {
         "plan_args": {
             "detectors": {det.name for det in [panda, detector]},
@@ -119,7 +123,7 @@ def panda_scan(
         },
         "plan_name": "mapping_scan",
         "shape": spec.shape(),
-        "darks_uid": darks_uid,
+        "dark_stream": DARK_STREAM,
     }
 
     def collect_metadata():
@@ -193,6 +197,16 @@ def panda_scan(
             dets=[detector, panda],
             flush_period=0.5,
             stream_name="primary",
+        )
+
+        # Darks are taken after the fly scan so the detector's frame index stays
+        # in step with the PandA's while "primary" is collected. They are
+        # appended to the end of the same HDF dataset.
+        yield from dark_field(
+            detector=detector,
+            num_images=num_darks,
+            exposure_time=exposure,
+            deadtime=deadtime,
         )
 
     yield from inner_plan()
